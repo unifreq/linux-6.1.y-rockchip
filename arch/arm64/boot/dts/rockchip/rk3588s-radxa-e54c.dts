@@ -402,14 +402,22 @@
 };
 
 &hdmi0 {
-	status = "okay";
 	cec-enable = "true";
 	enable-gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_HIGH>;
 	pinctrl-names = "default";
-	pinctrl-0 = <&hdmim0_tx0_cec &hdmim1_tx0_hpd &hdmim0_tx0_scl &hdmim0_tx0_sda>;
+	pinctrl-0 = <&hdmim0_tx0_cec
+		     &hdmim1_tx0_hpd
+		     &hdmim0_tx0_scl
+		     &hdmim0_tx0_sda
+		     &hdmi0_tx_on_h>;
+	status = "okay";
 };
 
 &hdmi0_in_vp0 {
+	status = "okay";
+};
+
+&hdmi0_sound {
 	status = "okay";
 };
 
@@ -462,11 +470,34 @@
 		};
 	};
 
-        eeprom@50 {
+        eeprom_24c16: eeprom@50 {
                 compatible = "belling,bl24c16a", "atmel,24c16";
                 reg = <0x50>;
                 pagesize = <16>;
                 vcc-supply = <&vcc_3v3_pmu>;
+		wp-gpios = <&gpio1 RK_PB5 GPIO_ACTIVE_HIGH>;
+
+		nvmem-layout {
+			compatible = "fixed-layout";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			eth_mac0: macaddr@9e {
+				reg = <0x9e 0x06>;
+			};
+
+			eth_mac1: macaddr@a4 {
+				reg = <0xa4 0x06>;
+			};
+
+			eth_mac2: macaddr@aa {
+				reg = <0xaa 0x06>;
+			};
+
+			eth_mac3: macaddr@b0 {
+				reg = <0xb0 0x06>;
+			};
+		};
         };
 };
 
@@ -575,6 +606,7 @@
 		interrupts = <RK_PB0 IRQ_TYPE_LEVEL_LOW>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&hym8563_int_l>;
+		wakeup-source;
 	};
 };
 
@@ -682,6 +714,12 @@
 };
 
 &pinctrl {
+	hdmi {
+		hdmi0_tx_on_h: hdmi0-tx-on-h {
+			rockchip,pins = <4 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
         keys {
                 user_key_pin: user-key-pin {
                         rockchip,pins = <0 RK_PB2 RK_FUNC_GPIO &pcfg_pull_up>;
@@ -821,6 +859,7 @@
 	vref-supply = <&vcc_1v8_s0>;
 };
 
+/* Conflict with SFC */
 &sdhci {
 	bus-width = <8>;
 	no-sdio;
@@ -845,6 +884,22 @@
 	vmmc-supply = <&vcc_3v3_s3>;
 	vqmmc-supply = <&vccio_sd_s0>;
 	status = "okay";
+};
+
+/* Conflict with SDHCI */
+&sfc {
+	pinctrl-names = "default";
+	pinctrl-0 = <&fspim0_pins>;
+	status = "disabled";
+
+	flast@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <104000000>;
+		spi-rx-bus-width = <4>;
+		spi-tx-bus-width = <1>;
+		vcc-supply = <&vcc_1v8_s3>;
+	};
 };
 
 /*
@@ -943,9 +998,8 @@
  * or usb_host0_xhci in mainline kernel
  */
 &usbdrd_dwc3_0 {
-	status = "okay";
-	dr_mode = "otg";
 	usb-role-switch;
+	status = "okay";
 
 	port {
 		#address-cells = <1>;
