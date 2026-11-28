@@ -8,87 +8,120 @@
 #include "rk3588s-radxa-e54c.dts"
 
 / {
+	model = "Radxa E54C (DSA)";
+	compatible = "radxa,e54c-dsa", "rockchip,rk3582", "rockchip,rk3588s";
 	/delete-node/ switch0;
 };
 
 &gmac1 {
-	/delete-property/ snps,tso;
-	label = "eth0";
-	tx_delay = <0x0>;
-	rx_delay = <0x0>;
+	/delete-property/ rx_delay;
+	/delete-property/ tx_delay;
+
+	phy-mode = "rgmii-id";
 };
 
 &mdio1 {
 	#address-cells = <1>;
 	#size-cells = <0>;
 
-	switch0: switch0@29 {
-		compatible = "realtek,rtl8365mb";
+	ethernet_switch0: ethernet-switch0@1d {
 		#address-cells = <1>;
 		#size-cells = <0>;
-		reg = <29>;
+		reg = <0x1d>;
+		compatible = "realtek,rtl8365mb";
 
-		mdio_phys: mdio {
-			compatible = "realtek,smi-mdio";
+		avddh-supply = <&avddh_3v3>;
+		dvddio-supply = <&avddh_3v3>;
+		dvddio1-supply = <&avddh_3v3>;
+		avddl-supply = <&avddl_1v1>;
+		dvddl-supply = <&avddl_1v1>;
+		pllvddl-supply = <&avddl_1v1>;
+
+		switch_intc: interrupt-controller {
+			#address-cells = <0>;
+			#interrupt-cells = <1>;
+			interrupt-parent = <&gpio3>;
+			interrupts = <RK_PB6 IRQ_TYPE_LEVEL_LOW>;
+			interrupt-controller;
+		};
+
+		ethernet_phys: mdio {
 			#address-cells = <1>;
 			#size-cells = <0>;
+			compatible = "realtek,smi-mdio";
 
-			mdio_phy0: mdio-phy@0 {
+			ethernet_phy0: ethernet-phy@0 {
 				reg = <0>;
+				interrupt-parent = <&switch_intc>;
+				interrupts = <0>;
 			};
 
-			mdio_phy1: mdio-phy@1 {
+			ethernet_phy1: ethernet-phy@1 {
 				reg = <1>;
+				interrupt-parent = <&switch_intc>;
+				interrupts = <1>;
 			};
 
-			mdio_phy2: mdio-phy@2 {
+			ethernet_phy2: ethernet-phy@2 {
 				reg = <2>;
+				interrupt-parent = <&switch_intc>;
+				interrupts = <2>;
 			};
 
-			mdio_phy3: mdio-phy@3 {
+			ethernet_phy3: ethernet-phy@3 {
 				reg = <3>;
+				interrupt-parent = <&switch_intc>;
+				interrupts = <3>;
 			};
 		};
 
-		mdio_ports: ports {
+		ethernet_ports: ethernet-ports {
 			#address-cells = <1>;
 			#size-cells = <0>;
 
-			port0: port@0 {
+			port0_lan3: ethernet-port@0 {
 				reg = <0>;
 				label = "eth0p0";
-				phy-handle = <&mdio_phy0>;
+				nvmem-cells = <&eth_mac3>;
+				nvmem-cell-names = "mac-address";
+				phy-handle = <&ethernet_phy0>;
 			};
 
-			port1: port@1 {
+			port1_lan2: ethernet-port@1 {
 				reg = <1>;
 				label = "eth0p1";
-				phy-handle = <&mdio_phy1>;
+				nvmem-cells = <&eth_mac2>;
+				nvmem-cell-names = "mac-address";
+				phy-handle = <&ethernet_phy1>;
 			};
 
-			port2: port@2 {
+			port2_lan1: ethernet-port@2 {
 				reg = <2>;
 				label = "eth0p2";
-				phy-handle = <&mdio_phy2>;
+				nvmem-cells = <&eth_mac1>;
+				nvmem-cell-names = "mac-address";
+				phy-handle = <&ethernet_phy2>;
 			};
 
-			port3: port@3 {
+			port3_wan: ethernet-port@3 {
 				reg = <3>;
 				label = "eth0p3";
-				phy-handle = <&mdio_phy3>;
+				nvmem-cells = <&eth_mac0>;
+				nvmem-cell-names = "mac-address";
+				phy-handle = <&ethernet_phy3>;
 			};
 
-			port6: port@6 {
+			port6_cpu: ethernet-port@6 {
 				reg = <6>;
-				label = "cpu";
 				ethernet = <&gmac1>;
 				phy-mode = "rgmii";
+				rx-internal-delay-ps = <2000>;
 				tx-internal-delay-ps = <2000>;
-				rx-internal-delay-ps = <2100>;
 
 				fixed-link {
 					speed = <1000>;
 					full-duplex;
+					pause;
 				};
 			};
 		};

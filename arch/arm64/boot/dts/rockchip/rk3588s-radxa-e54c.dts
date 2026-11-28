@@ -23,7 +23,7 @@
 / {
 	/* Ver 1.2 20250328 */
 	model = "Radxa E54C";
-	compatible = "radxa,e54c", "rockchip,rk3588s", "rockchip,rk3588";
+	compatible = "radxa,e54c", "rockchip,rk3582", "rockchip,rk3588s";
 
 	/delete-node/ chosen;
 
@@ -53,43 +53,62 @@
 		};
 	};
 
-        gpio-leds {
-                compatible = "gpio-leds";
-		pinctrl-names = "led-green-sys", "led-green-wan",
-			        "led-green-lan1", "led-green-lan2", "led-green-lan3";
-		pinctrl-0 = <&led_green_sys_pin &led_green_wan_pin 
-                             &led_green_lan1_pin &led_green_lan2_pin &led_green_lan3_pin>;
+	gpio-leds {
+		compatible = "gpio-leds";
 
-                sys_led: sys-led {
-                        gpios = <&gpio0 RK_PC6 GPIO_ACTIVE_HIGH>;
-                        label = "green:sys";
-                        linux,default-trigger = "heartbeat";
-                };
+		sys_led: sys-led {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_STATUS;
+			gpios = <&gpio0 RK_PC6 GPIO_ACTIVE_HIGH>;
+			label = "green:sys";
+			linux,default-trigger = "heartbeat";
+			pinctrl-names = "default";
+			pinctrl-0 = <&sys_led_pin>;
+		};
 
-                wan_led: wan-led {
-                        gpios = <&gpio3 RK_PC4 GPIO_ACTIVE_LOW>;
-                        label = "green:wan";
-                        linux,default-trigger = "netdev";
-                };
+		lan1_led: lan1-led {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <1>;
+			gpios = <&gpio0 RK_PD3 GPIO_ACTIVE_LOW>;
+			label = "green:lan1";
+			linux,default-trigger = "netdev";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lan1_led_pin>;
+		};
 
-                lan1_led: lan1-led {
-                        gpios = <&gpio0 RK_PD3 GPIO_ACTIVE_LOW>;
-                        label = "green:lan1";
-                        linux,default-trigger = "netdev";
-                };
+		lan2_led: lan2-led {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <2>;
+			gpios = <&gpio1 RK_PB6 GPIO_ACTIVE_LOW>;
+			label = "green:lan2";
+			linux,default-trigger = "netdev";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lan2_led_pin>;
+		};
 
-                lan2_led: lan2-led {
-                        gpios = <&gpio1 RK_PB6 GPIO_ACTIVE_LOW>;
-                        label = "green:lan2";
-                        linux,default-trigger = "netdev";
-                };
+		lan3_led: lan3-led {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <3>;
+			gpios = <&gpio1 RK_PB7 GPIO_ACTIVE_LOW>;
+			label = "green:lan3";
+			linux,default-trigger = "netdev";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lan3_led_pin>;
+		};
 
-                lan3_led: lan3-led {
-                        gpios = <&gpio1 RK_PB7 GPIO_ACTIVE_LOW>;
-                        label = "green:lan3";
-                        linux,default-trigger = "netdev";
-                };
-        };
+		wan_led: wan-led {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_LAN;
+			gpios = <&gpio3 RK_PC4 GPIO_ACTIVE_LOW>;
+			label = "green:wan";
+			linux,default-trigger = "netdev";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lan3_led_pin>;
+		};
+	};
 
 	hdmi0_sound: hdmi0-sound {
 		status = "okay";
@@ -278,7 +297,7 @@
 		regulator-min-microvolt = <5000000>;
 		regulator-max-microvolt = <5000000>;
 		enable-active-high;
-		gpio = <&gpio4 RK_PB5 GPIO_ACTIVE_HIGH>;
+		gpios = <&gpio4 RK_PB5 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&vcc5v0_usb_hub_en>;
 		vin-supply = <&vcc_sysin>;
@@ -296,7 +315,7 @@
 		regulator-min-microvolt = <5000000>;
 		regulator-max-microvolt = <5000000>;
 		enable-active-high;
-		gpio = <&gpio0 RK_PD4 GPIO_ACTIVE_HIGH>;
+		gpios = <&gpio0 RK_PD4 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&vcc5v0_usb3_host_en>;
 		vin-supply = <&vcc_sysin>;
@@ -308,25 +327,33 @@
 	 * output: 3v3 to RTL8367RB AVDDH, 1v1 to RTL8367RB AVDDL
 	 * enabled by GPIO3_A6
 	 */
-	vcc3v3_switch: regulator-vcc3v3-switch {
+	avddh_3v3: regulator-avddh-3v3 {
 		compatible = "regulator-fixed";
-		regulator-name = "vcc3v3_switch";
+		regulator-name = "avddh-3v3";
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
 		enable-active-high;
-		gpio = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
+		gpios = <&gpio3 RK_PA6 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&rtl8367rb_power_en>;
 		vin-supply = <&vcc_5v0>;
 	};
 
+	avddl_1v1: regulator-avddl-1v1 {
+		compatible = "regulator-fixed";
+		regulator-name = "avddl-1v1";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		vin-supply = <&vcc_5v0>;
+	};
+
 	/* RTL8367RB-VB (num:6367 ver:0020) */
-        switch0: switch0 {
-                compatible = "realtek,rtl8367b";
-                realtek,extif = <6 1 0 1 1 1 1 1 1 2>;
-                mii-bus = <&mdio1>;
-                phy-id = <29>;
-        };
+	switch0: switch0 {
+		compatible = "realtek,rtl8367b";
+		realtek,extif = <6 1 0 1 1 1 1 1 1 2>;
+		mii-bus = <&mdio1>;
+		phy-id = <29>;
+	};
 };
 
 &av1d {
@@ -374,11 +401,12 @@
 };
 
 &gmac1 {
-	status = "okay";
 	clock_in_out = "output";
+
 	label = "eth0";
+
 	phy-mode = "rgmii-rxid";
-	phy-supply = <&vcc3v3_switch>;
+	phy-supply = <&avddh_3v3>;
 
 	pinctrl-names = "default";
 	pinctrl-0 = <&gmac1_miim
@@ -394,11 +422,13 @@
 	tx_delay = <0x3f>;
 	rx_delay = <0x10>;
 
-        fixed-link {
-                speed = <1000>;
-                full-duplex;
+	status = "okay";
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
 		pause;
-        };
+	};
 };
 
 &hdmi0 {
@@ -470,11 +500,11 @@
 		};
 	};
 
-        eeprom_24c16: eeprom@50 {
-                compatible = "belling,bl24c16a", "atmel,24c16";
-                reg = <0x50>;
-                pagesize = <16>;
-                vcc-supply = <&vcc_3v3_pmu>;
+	eeprom_24c16: eeprom@50 {
+		compatible = "belling,bl24c16a", "atmel,24c16";
+		reg = <0x50>;
+		pagesize = <16>;
+		vcc-supply = <&vcc_3v3_pmu>;
 		wp-gpios = <&gpio1 RK_PB5 GPIO_ACTIVE_HIGH>;
 
 		nvmem-layout {
@@ -498,7 +528,7 @@
 				reg = <0xb0 0x06>;
 			};
 		};
-        };
+	};
 };
 
 &i2c2 {
@@ -703,9 +733,9 @@
 
 /* M.2 M-KEY PCIe */
 &pcie2x1l2 {
-        reset-gpios = <&gpio3 RK_PD1 GPIO_ACTIVE_HIGH>;
-        vpcie3v3-supply = <&vcc_3v3_pcie>;
-        status = "okay";
+	reset-gpios = <&gpio3 RK_PD1 GPIO_ACTIVE_HIGH>;
+	vpcie3v3-supply = <&vcc_3v3_pcie>;
+	status = "okay";
 };
 
 /* The phy of pcie2x1l2 */
@@ -720,31 +750,31 @@
 		};
 	};
 
-        keys {
-                user_key_pin: user-key-pin {
-                        rockchip,pins = <0 RK_PB2 RK_FUNC_GPIO &pcfg_pull_up>;
-                };
-        };
+	keys {
+		user_key_pin: user-key-pin {
+			rockchip,pins = <0 RK_PB2 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
 
 	leds {
-		led_green_sys_pin: led-green-sys-pin {
-			rockchip,pins = <0 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-		led_green_wan_pin: led-green-wan-pin {
-			rockchip,pins = <3 RK_PC4 RK_FUNC_GPIO &pcfg_pull_none>;
-		};
-
-		led_green_lan1_pin: led-green-lan1-pin {
+		lan1_led_pin: lan1-led-pin {
 			rockchip,pins = <0 RK_PD3 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 
-		led_green_lan2_pin: led-green-lan2-pin {
+		lan2_led_pin: lan2-led-pin {
 			rockchip,pins = <1 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 
-		led_green_lan3_pin: led-green-lan3-pin {
+		lan3_led_pin: lan3-led-pin {
 			rockchip,pins = <1 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		sys_led_pin: sys-led-pin {
+			rockchip,pins = <0 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		wan_led_pin: wan-led-pin {
+			rockchip,pins = <3 RK_PC4 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
@@ -754,29 +784,29 @@
 		};
 	};
 
-        rtl8367rb {
-                rtl8367rb_power_en: rtl8367rb-power-en {
-                        rockchip,pins = <3 RK_PA6 RK_FUNC_GPIO &pcfg_pull_none>;
-                };
-        };
+	rtl8367rb {
+		rtl8367rb_power_en: rtl8367rb-power-en {
+			rockchip,pins = <3 RK_PA6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
 
-        usb {
+	usb {
 		fusb302_int_l: fusb302-int-l {
 			rockchip,pins = <1 RK_PA7 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 
-                vbus_typec0_en: vbus-typc0-en {
-                        rockchip,pins = <3 RK_PC0 RK_FUNC_GPIO &pcfg_pull_none>;
-                };
+		vbus_typec0_en: vbus-typc0-en {
+			rockchip,pins = <3 RK_PC0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
 
-                vcc5v0_usb_hub_en: vcc5v0-usb-hub-en {
-                        rockchip,pins = <4 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
-                };
+		vcc5v0_usb_hub_en: vcc5v0-usb-hub-en {
+			rockchip,pins = <4 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
 
-                vcc5v0_usb3_host_en: vcc5v0-usb3-host-en {
-                        rockchip,pins = <0 RK_PD4 RK_FUNC_GPIO &pcfg_pull_none>;
-                };
-        };
+		vcc5v0_usb3_host_en: vcc5v0-usb3-host-en {
+			rockchip,pins = <0 RK_PD4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
 };
 
 &pwm3 {
@@ -973,19 +1003,19 @@
 };
 
 &usb_host0_ehci {
-        status = "okay";
+	status = "okay";
 };
 
 &usb_host0_ohci {
-        status = "okay";
+	status = "okay";
 };
 
 &usb_host1_ehci {
-        status = "okay";
+	status = "okay";
 };
 
 &usb_host1_ohci {
-        status = "okay";
+	status = "okay";
 };
 
 &usbdrd3_0 {
