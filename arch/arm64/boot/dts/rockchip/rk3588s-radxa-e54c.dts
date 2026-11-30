@@ -347,6 +347,16 @@
 		vin-supply = <&vcc_5v0>;
 	};
 
+	reserved-memory {
+		cma: cma {
+			compatible = "shared-dma-pool";
+			reusable;
+			size = <0x0 (256 * 0x100000)>; /* 256MB */
+			alloc-ranges = <0x0 0x0 0x1 0x0>; /* Bellow 4GB */
+			linux,cma-default;
+		};
+	};
+
 	/* RTL8367RB-VB (num:6367 ver:0020) */
 	switch0: switch0 {
 		compatible = "realtek,rtl8367b";
