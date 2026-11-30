@@ -15,6 +15,7 @@
 
 &gmac1 {
 	/delete-property/ rx_delay;
+	/delete-property/ snps,tso;
 	/delete-property/ tx_delay;
 
 	phy-mode = "rgmii-id";
