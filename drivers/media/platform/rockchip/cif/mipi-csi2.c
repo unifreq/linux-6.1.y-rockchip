@@ -245,6 +245,7 @@ static int csi2_hw_start(struct csi2_hw *csi2_hw, enum host_type_t host_type)
 	if (ret) {
 		dev_err(csi2_hw->dev, "%s: enable clks failed, %s\n",
 			 __func__, csi2_hw->dev_name);
+		atomic_dec(&csi2_hw->stream_count);
 		return ret;
 	}
 	enable_irq(csi2_hw->irq1);
