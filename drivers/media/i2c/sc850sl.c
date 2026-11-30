@@ -10,6 +10,8 @@
  * V0.0X01.0X04 support sleep/wake up
  * V0.0X01.0X05 unified standby hw mode
  * V0.0X01.0X06 add HDRX2 mode and 1920x1080 60fps config
+ * V0.0X01.0X07 restore reset polarity and power-on timing from 5.10
+ * V0.0X01.0X08 restore 20ms settle delay after pwdn for slow RC power rails
  *
  */
 
@@ -31,11 +33,12 @@
 #include <media/v4l2-ctrls.h>
 #include <media/v4l2-subdev.h>
 #include <linux/pinctrl/consumer.h>
+#include <linux/pinctrl/pinctrl-state.h>
 #include <linux/rk-preisp.h>
 #include "../platform/rockchip/isp/rkisp_tb_helper.h"
 #include "cam-sleep-wakeup.h"
 
-#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x06)
+#define DRIVER_VERSION			KERNEL_VERSION(0, 0x01, 0x08)
 
 #ifndef V4L2_CID_DIGITAL_GAIN
 #define V4L2_CID_DIGITAL_GAIN		V4L2_CID_GAIN
@@ -2252,7 +2255,7 @@ static int __sc850sl_power_on(struct sc850sl *sc850sl)
 
 	usleep_range(4000, 6000);
 	if (!IS_ERR(sc850sl->reset_gpio))
-		gpiod_set_value_cansleep(sc850sl->reset_gpio, 1);
+		gpiod_set_value_cansleep(sc850sl->reset_gpio, 0);
 
 	usleep_range(4000, 6000);
 
@@ -2263,7 +2266,7 @@ static int __sc850sl_power_on(struct sc850sl *sc850sl)
 	}
 
 	if (!IS_ERR(sc850sl->reset_gpio))
-		gpiod_set_value_cansleep(sc850sl->reset_gpio, 0);
+		gpiod_set_value_cansleep(sc850sl->reset_gpio, 1);
 
 	usleep_range(4000, 6000);
 
@@ -2295,7 +2298,7 @@ static void __sc850sl_power_off(struct sc850sl *sc850sl)
 		}
 	}
 	if (!IS_ERR(sc850sl->reset_gpio))
-		gpiod_direction_output(sc850sl->reset_gpio, 1);
+		gpiod_direction_output(sc850sl->reset_gpio, 0);
 
 	if (!IS_ERR_OR_NULL(sc850sl->pins_sleep)) {
 		ret = pinctrl_select_state(sc850sl->pinctrl,
@@ -2810,11 +2813,19 @@ static int sc850sl_probe(struct i2c_client *client,
 			pinctrl_lookup_state(sc850sl->pinctrl,
 					     OF_CAMERA_PINCTRL_STATE_DEFAULT);
 		if (IS_ERR(sc850sl->pins_default))
+			sc850sl->pins_default =
+				pinctrl_lookup_state(sc850sl->pinctrl,
+						     PINCTRL_STATE_DEFAULT);
+		if (IS_ERR(sc850sl->pins_default))
 			dev_info(dev, "could not get default pinstate\n");
 
 		sc850sl->pins_sleep =
 			pinctrl_lookup_state(sc850sl->pinctrl,
 					     OF_CAMERA_PINCTRL_STATE_SLEEP);
+		if (IS_ERR(sc850sl->pins_sleep))
+			sc850sl->pins_sleep =
+				pinctrl_lookup_state(sc850sl->pinctrl,
+						     PINCTRL_STATE_SLEEP);
 		if (IS_ERR(sc850sl->pins_sleep))
 			dev_info(dev, "could not get sleep pinstate\n");
 	} else {
@@ -2828,6 +2839,18 @@ static int sc850sl_probe(struct i2c_client *client,
 	}
 
 	mutex_init(&sc850sl->mutex);
+
+	if (!sc850sl->cam_sw_info) {
+		sc850sl->cam_sw_info = cam_sw_init();
+		if (!sc850sl->cam_sw_info) {
+			ret = -ENOMEM;
+			goto err_destroy_mutex;
+		}
+		cam_sw_clk_init(sc850sl->cam_sw_info, sc850sl->xvclk,
+				sc850sl->cur_mode->xvclk_freq);
+		cam_sw_reset_pin_init(sc850sl->cam_sw_info, sc850sl->reset_gpio, 0);
+		cam_sw_pwdn_pin_init(sc850sl->cam_sw_info, sc850sl->pwdn_gpio, 1);
+	}
 
 	sd = &sc850sl->subdev;
 	v4l2_i2c_subdev_init(sd, client, &sc850sl_subdev_ops);
@@ -2854,13 +2877,6 @@ static int sc850sl_probe(struct i2c_client *client,
 	if (ret < 0)
 		goto err_power_off;
 #endif
-	if (!sc850sl->cam_sw_info) {
-		sc850sl->cam_sw_info = cam_sw_init();
-		cam_sw_clk_init(sc850sl->cam_sw_info, sc850sl->xvclk, sc850sl->cur_mode->xvclk_freq);
-		cam_sw_reset_pin_init(sc850sl->cam_sw_info, sc850sl->reset_gpio, 0);
-		cam_sw_pwdn_pin_init(sc850sl->cam_sw_info, sc850sl->pwdn_gpio, 1);
-	}
-
 	memset(facing, 0, sizeof(facing));
 	if (strcmp(sc850sl->module_facing, "back") == 0)
 		facing[0] = 'b';
