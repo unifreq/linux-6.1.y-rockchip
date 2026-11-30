@@ -106,7 +106,7 @@
 			label = "green:wan";
 			linux,default-trigger = "netdev";
 			pinctrl-names = "default";
-			pinctrl-0 = <&lan3_led_pin>;
+			pinctrl-0 = <&wan_led_pin>;
 		};
 	};
 
