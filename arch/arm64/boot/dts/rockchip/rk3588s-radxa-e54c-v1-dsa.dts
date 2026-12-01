@@ -9,7 +9,7 @@
 
 / {
 	model = "Radxa E54C (DSA)";
-	compatible = "radxa,e54c-dsa", "rockchip,rk3582", "rockchip,rk3588s";
+	compatible = "radxa,e54c-dsa", "rockchip,rk3588s", "rockchip,rk3588";
 	/delete-node/ switch0;
 };
 

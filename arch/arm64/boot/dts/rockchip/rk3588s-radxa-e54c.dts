@@ -23,7 +23,7 @@
 / {
 	/* Ver 1.2 20250328 */
 	model = "Radxa E54C";
-	compatible = "radxa,e54c", "rockchip,rk3582", "rockchip,rk3588s";
+	compatible = "radxa,e54c", "rockchip,rk3588s", "rockchip,rk3588";
 
 	/delete-node/ chosen;
 
