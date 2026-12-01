@@ -142,6 +142,7 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-radxa-e24c-spi-dsa.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-radxa-e24c-spi.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2a.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2f.dtb
+dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-x98k.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-x88pro13.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-xylink-xr3528.dtb
 dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-yixun-rs6pro.dtb
