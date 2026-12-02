@@ -20,6 +20,8 @@
 #include <linux/skbuff.h>
 #include <linux/rtl8367.h>
 #include <linux/version.h>
+#include <linux/bitfield.h>
+#include <linux/bitops.h>
 
 #include "rtl8366_smi.h"
 
@@ -42,6 +44,48 @@
 #define   RTL8367B_PORT_MISC_CFG_EGRESS_MODE_REAL	3
 
 #define RTL8367B_BYPASS_LINE_RATE_REG		0x03f7
+
+/* LED configuration register (RTL8367C family). The same register is
+ * programmed by rtl8367b_initvals[] with the value 0x0876, which selects
+ * Spd1000/Act for LED0, Spd100/Act for LED1 and Spd10/Act for LED2.
+ */
+#define RTL8367B_LED_CONFIGURATION_REG		0x1b03
+#define   RTL8367B_LED_CONFIG_SEL_MASK		0x4000
+#define   RTL8367B_LED2_CFG_MASK		0x0f00
+#define   RTL8367B_LED1_CFG_MASK		0x00f0
+#define   RTL8367B_LED0_CFG_MASK		0x000f
+
+/* Per-port LED output enable registers. LED0 and LED1 share register 0x1b24
+ * (LED0 in bits 7:0, LED1 in bits 15:8), LED2 has its own register 0x1b25.
+ * Ports 8 and 9 are handled by 0x1b33 with two bits per LED.
+ */
+#define RTL8367B_LED_IO_EN01_REG		0x1b24
+#define RTL8367B_LED_IO_EN2_REG			0x1b25
+#define RTL8367B_LED_IO_EN89_REG		0x1b33
+#define RTL8367B_LED_IO_EN89_SHIFT(_led)	((_led) * 2)
+
+/* LED indication modes, see the RTL8367C vendor driver and the RTL8367RB
+ * datasheet section "LED Indicators". The value is programmed into the
+ * per-LED 4-bit field of RTL8367B_LED_CONFIGURATION_REG.
+ */
+enum rtl8367b_led_conf {
+	RTL8367B_LEDCONF_OFF		= 0x0,
+	RTL8367B_LEDCONF_DUPCOL		= 0x1,
+	RTL8367B_LEDCONF_LINK_ACT	= 0x2,
+	RTL8367B_LEDCONF_SPD1000	= 0x3,
+	RTL8367B_LEDCONF_SPD100		= 0x4,
+	RTL8367B_LEDCONF_SPD10		= 0x5,
+	RTL8367B_LEDCONF_SPD1000ACT	= 0x6,
+	RTL8367B_LEDCONF_SPD100ACT	= 0x7,
+	RTL8367B_LEDCONF_SPD10ACT	= 0x8,
+	RTL8367B_LEDCONF_SPD10010ACT	= 0x9,
+	RTL8367B_LEDCONF_LOOPDETECT	= 0xa,
+	RTL8367B_LEDCONF_EEE		= 0xb,
+	RTL8367B_LEDCONF_LINKRX		= 0xc,
+	RTL8367B_LEDCONF_LINKTX		= 0xd,
+	RTL8367B_LEDCONF_MASTER		= 0xe,
+	RTL8367B_LEDCONF_ACT		= 0xf,
+};
 
 #define RTL8367B_TA_CTRL_REG			0x0500 /*GOOD*/
 #define   RTL8367B_TA_CTRL_SPA_SHIFT		8
@@ -851,6 +895,204 @@ static int rtl8367b_extif_init_of(struct rtl8366_smi *smi,
 }
 #endif
 
+/* Map a "realtek,ledX-triggers" string to the LED indication mode. The
+ * strings follow the netdev LED trigger naming used by the RTL8211F PHY
+ * driver, so the same device tree syntax can be reused.
+ */
+static const struct {
+	const char *name;
+	u32 conf;
+} rtl8367b_led_trigger_map[] = {
+	{ "activity",	RTL8367B_LEDCONF_ACT },
+	{ "link",	RTL8367B_LEDCONF_LINK_ACT },
+	{ "link-10",	RTL8367B_LEDCONF_SPD10ACT },
+	{ "link-100",	RTL8367B_LEDCONF_SPD100ACT },
+	{ "link-1000",	RTL8367B_LEDCONF_SPD1000ACT },
+	{ "link-10-100", RTL8367B_LEDCONF_SPD10010ACT },
+	{ "duplex",	RTL8367B_LEDCONF_DUPCOL },
+	/* Pure speed indicators: solid on the matching link speed and
+	 * never blink, unlike the "link-*" variants above. Useful for a
+	 * "link up" LED that must stay steady while traffic flows.
+	 */
+	{ "spd-10",	RTL8367B_LEDCONF_SPD10 },
+	{ "spd-100",	RTL8367B_LEDCONF_SPD100 },
+	{ "spd-1000",	RTL8367B_LEDCONF_SPD1000 },
+};
+
+static const char * const rtl8367b_led_propnames[] = {
+	"realtek,led0-triggers",
+	"realtek,led1-triggers",
+	"realtek,led2-triggers",
+};
+
+/**
+ * rtl8367b_led_parse_triggers() - parse one LED trigger list from DT
+ * @smi: switch private data
+ * @propname: name of the "realtek,ledX-triggers" property
+ * @conf: output, the LED indication mode to program
+ *
+ * Returns 1 if the property was present and parsed, 0 if absent.
+ */
+static int rtl8367b_led_parse_triggers(struct rtl8366_smi *smi,
+				       const char *propname, u32 *conf)
+{
+	struct device_node *np = smi->parent->of_node;
+	struct property *prop;
+	const char *s;
+	int i;
+	bool found = false;
+
+	if (!of_find_property(np, propname, NULL))
+		return 0;
+
+	of_property_for_each_string(np, propname, prop, s) {
+		for (i = 0; i < ARRAY_SIZE(rtl8367b_led_trigger_map); i++) {
+			if (!strcmp(s, rtl8367b_led_trigger_map[i].name)) {
+				*conf = rtl8367b_led_trigger_map[i].conf;
+				found = true;
+				break;
+			}
+		}
+		if (i == ARRAY_SIZE(rtl8367b_led_trigger_map))
+			dev_warn(smi->parent,
+				 "Unknown LED trigger '%s' in %s\n",
+				 s, propname);
+	}
+
+	return found ? 1 : 0;
+}
+
+/**
+ * rtl8367b_led_disable_ports() - disable LED output on selected ports
+ * @smi: switch private data
+ *
+ * The "realtek,led-disable-ports" property lists ports whose LED pins
+ * should not drive anything, e.g. because the LEDs are not populated.
+ * The per-port LED output enable is the only LED setting that can be
+ * controlled individually; the indication mode itself is global.
+ */
+static int rtl8367b_led_disable_ports(struct rtl8366_smi *smi)
+{
+	struct device_node *np = smi->parent->of_node;
+	const __be32 *prop;
+	int size;
+	int len;
+	u32 mask01 = 0;
+	u32 mask2 = 0;
+	u32 mask89 = 0;
+	int err;
+
+	prop = of_get_property(np, "realtek,led-disable-ports", &size);
+	if (!prop)
+		return 0;
+
+	len = size / sizeof(*prop);
+	while (len--) {
+		u32 port = be32_to_cpup(prop++);
+
+		if (port >= RTL8367B_NUM_PORTS) {
+			dev_err(smi->parent,
+				"Invalid realtek,led-disable-ports entry %u\n",
+				port);
+			return -EINVAL;
+		}
+
+		if (port < 8) {
+			/* LED0 in bits 7:0, LED1 in bits 15:8 of 0x1b24 */
+			mask01 |= BIT(port) | BIT(port + 8);
+			/* LED2 in bits 7:0 of 0x1b25 */
+			mask2 |= BIT(port);
+		} else {
+			/* Ports 8/9: two bits per LED in 0x1b33 */
+			u32 shift = (port - 8) * 2;
+
+			mask89 |= GENMASK(shift + 1, shift) |
+				  GENMASK(shift + 1 + 2, shift + 2) |
+				  GENMASK(shift + 1 + 4, shift + 4);
+		}
+	}
+
+	if (mask01) {
+		err = rtl8366_smi_rmwr(smi, RTL8367B_LED_IO_EN01_REG,
+				       mask01, 0);
+		if (err)
+			return err;
+	}
+
+	if (mask2) {
+		err = rtl8366_smi_rmwr(smi, RTL8367B_LED_IO_EN2_REG,
+				       mask2, 0);
+		if (err)
+			return err;
+	}
+
+	if (mask89) {
+		err = rtl8366_smi_rmwr(smi, RTL8367B_LED_IO_EN89_REG,
+				       mask89, 0);
+		if (err)
+			return err;
+	}
+
+	dev_info(smi->parent, "LED output disabled on ports from DT\n");
+
+	return 0;
+}
+
+/**
+ * rtl8367b_led_setup() - program the LED indication modes from DT
+ * @smi: switch private data
+ *
+ * The RTL8367C family has a single global LED configuration register that
+ * selects the indication mode of LED0, LED1 and LED2 for all ports. Each
+ * LED is described by an optional "realtek,ledX-triggers" string list in
+ * the switch node. LEDs without such a property keep the value programmed
+ * by rtl8367b_initvals[] (0x0876: Spd1000/Act, Spd100/Act, Spd10/Act).
+ *
+ * Per-port LED output can additionally be disabled with the
+ * "realtek,led-disable-ports" property.
+ */
+static int rtl8367b_led_setup(struct rtl8366_smi *smi)
+{
+	u32 conf[3];
+	u32 val = 0;
+	u32 mask = 0;
+	int err;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(rtl8367b_led_propnames); i++) {
+		err = rtl8367b_led_parse_triggers(smi,
+						  rtl8367b_led_propnames[i],
+						  &conf[i]);
+		if (err < 0)
+			return err;
+		if (!err)
+			continue;
+
+		/* LED0/1/2 occupy bits 3:0, 7:4 and 11:8 respectively */
+		mask |= RTL8367B_LED0_CFG_MASK << (i * 4);
+		val |= (conf[i] & RTL8367B_LED0_CFG_MASK) << (i * 4);
+	}
+
+	if (mask) {
+		/* Select the per-LED indication configuration page */
+		err = rtl8366_smi_rmwr(smi, RTL8367B_LED_CONFIGURATION_REG,
+				       RTL8367B_LED_CONFIG_SEL_MASK, 0);
+		if (err)
+			return err;
+
+		err = rtl8366_smi_rmwr(smi, RTL8367B_LED_CONFIGURATION_REG,
+				       mask, val);
+		if (err)
+			return err;
+
+		dev_info(smi->parent,
+			 "LED configuration: mask 0x%04x value 0x%04x\n",
+			 mask, val);
+	}
+
+	return rtl8367b_led_disable_ports(smi);
+}
+
 static int rtl8367b_setup(struct rtl8366_smi *smi)
 {
 	struct rtl8367_platform_data *pdata;
@@ -860,6 +1102,11 @@ static int rtl8367b_setup(struct rtl8366_smi *smi)
 	pdata = smi->parent->platform_data;
 
 	err = rtl8367b_init_regs(smi);
+	if (err)
+		return err;
+
+	/* Apply board-specific LED indication modes, if described in DT */
+	err = rtl8367b_led_setup(smi);
 	if (err)
 		return err;
 
