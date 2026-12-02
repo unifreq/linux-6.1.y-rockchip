@@ -363,6 +363,15 @@
 		realtek,extif = <6 1 0 1 1 1 1 1 1 2>;
 		mii-bus = <&mdio1>;
 		phy-id = <29>;
+
+		/*
+		 * RJ45 LEDs: green is wired to LED0, yellow to LED1
+		 * (port 2 uses LED2 for yellow). Green is a steady
+		 * 1000M link indicator, yellow blinks on activity.
+		 */
+		realtek,led0-triggers = "spd-1000";
+		realtek,led1-triggers = "activity";
+		realtek,led2-triggers = "activity";
 	};
 };
 
