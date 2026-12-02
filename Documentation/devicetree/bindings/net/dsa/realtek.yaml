@@ -66,6 +66,54 @@ properties:
       this will disable them so they are not turned on
       and wasting power.
 
+  realtek,led0-triggers:
+    $ref: /schemas/types.yaml#/definitions/string-array
+    description: |
+      Indication mode of LED0 for all ports of the RTL8365MB family. The
+      RTL8367C family has a single global LED configuration register, so
+      the same mode applies to every port; it is not possible to select a
+      different indication mode per port. Each entry selects one of the
+      hardware indication modes; when several entries are given, the last
+      one wins. Supported values:
+
+        "activity"     - blink on RX/TX activity only
+        "link"         - solid on link, blink on activity
+        "link-10"      - solid on 10M link, blink on activity
+        "link-100"     - solid on 100M link, blink on activity
+        "link-1000"    - solid on 1000M link, blink on activity
+        "link-10-100"  - solid on 10/100M link, blink on activity
+        "duplex"       - duplex/collision indicator
+        "spd-10"       - solid on 10M link only, never blinks
+        "spd-100"      - solid on 100M link only, never blinks
+        "spd-1000"     - solid on 1000M link only, never blinks
+
+      The "spd-*" entries are the only modes that stay steady while
+      traffic flows; all "link-*" entries blink on activity.
+
+      LEDs without a corresponding property keep the reset default (or
+      the value loaded from EEPROM).
+
+  realtek,led1-triggers:
+    $ref: /schemas/types.yaml#/definitions/string-array
+    description: |
+      Indication mode of LED1, see "realtek,led0-triggers".
+
+  realtek,led2-triggers:
+    $ref: /schemas/types.yaml#/definitions/string-array
+    description: |
+      Indication mode of LED2, see "realtek,led0-triggers".
+
+  realtek,led-disable-ports:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    description: |
+      Ports whose LED pins should not drive anything, for example because
+      the LEDs are not populated on the board. Unlike the indication mode,
+      the LED output enable can be controlled per port. All three LED pins
+      of each listed port are disabled.
+    items:
+      minimum: 0
+      maximum: 10
+
   interrupt-controller:
     type: object
     description: |
