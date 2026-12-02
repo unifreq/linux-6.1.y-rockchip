@@ -136,6 +136,46 @@
 #define RTL8365MB_CHIP_RESET_SW_MASK	0x0002
 #define RTL8365MB_CHIP_RESET_HW_MASK	0x0001
 
+/* LED configuration register (RTL8367C family) */
+#define RTL8365MB_LED_CONFIGURATION_REG	0x1b03
+#define   RTL8365MB_LED_CONFIG_SEL_MASK	0x4000
+#define   RTL8365MB_LED2_CFG_MASK	0x0f00
+#define   RTL8365MB_LED1_CFG_MASK	0x00f0
+#define   RTL8365MB_LED0_CFG_MASK	0x000f
+
+/* Per-port LED output enable registers. LED0 and LED1 share register 0x1b24
+ * (LED0 in bits 7:0, LED1 in bits 15:8), LED2 has its own register 0x1b25.
+ * Ports 8 and 9 are handled by 0x1b33 with two bits per LED.
+ */
+#define RTL8365MB_LED_IO_EN01_REG	0x1b24
+#define RTL8365MB_LED_IO_EN2_REG	0x1b25
+#define RTL8365MB_LED_IO_EN89_REG	0x1b33
+#define RTL8365MB_LED_IO_EN89_MASK	0x003f
+#define RTL8365MB_LED_IO_EN89_SHIFT(_led)	((_led) * 2)
+
+/* LED indication modes, see the RTL8367C vendor driver and the RTL8367RB
+ * datasheet section "LED Indicators". The value is programmed into the
+ * per-LED 4-bit field of RTL8365MB_LED_CONFIGURATION_REG.
+ */
+enum rtl8365mb_led_conf {
+	RTL8365MB_LEDCONF_OFF		= 0x0,
+	RTL8365MB_LEDCONF_DUPCOL	= 0x1,
+	RTL8365MB_LEDCONF_LINK_ACT	= 0x2,
+	RTL8365MB_LEDCONF_SPD1000	= 0x3,
+	RTL8365MB_LEDCONF_SPD100	= 0x4,
+	RTL8365MB_LEDCONF_SPD10		= 0x5,
+	RTL8365MB_LEDCONF_SPD1000ACT	= 0x6,
+	RTL8365MB_LEDCONF_SPD100ACT	= 0x7,
+	RTL8365MB_LEDCONF_SPD10ACT	= 0x8,
+	RTL8365MB_LEDCONF_SPD10010ACT	= 0x9,
+	RTL8365MB_LEDCONF_LOOPDETECT	= 0xa,
+	RTL8365MB_LEDCONF_EEE		= 0xb,
+	RTL8365MB_LEDCONF_LINKRX	= 0xc,
+	RTL8365MB_LEDCONF_LINKTX	= 0xd,
+	RTL8365MB_LEDCONF_MASTER	= 0xe,
+	RTL8365MB_LEDCONF_ACT		= 0xf,
+};
+
 /* Interrupt polarity register */
 #define RTL8365MB_INTR_POLARITY_REG	0x1100
 #define   RTL8365MB_INTR_POLARITY_MASK	0x0001
@@ -2936,6 +2976,200 @@ static int rtl8365mb_change_tag_protocol(struct dsa_switch *ds,
 	return rtl8365mb_cpu_config(priv);
 }
 
+/* Map a "realtek,ledX-triggers" string to the LED indication mode. The
+ * strings follow the netdev LED trigger naming used by the RTL8211F PHY
+ * driver, so the same device tree syntax can be reused.
+ */
+static const struct {
+	const char *name;
+	u32 conf;
+} rtl8365mb_led_trigger_map[] = {
+	{ "activity",	RTL8365MB_LEDCONF_ACT },
+	{ "link",	RTL8365MB_LEDCONF_LINK_ACT },
+	{ "link-10",	RTL8365MB_LEDCONF_SPD10ACT },
+	{ "link-100",	RTL8365MB_LEDCONF_SPD100ACT },
+	{ "link-1000",	RTL8365MB_LEDCONF_SPD1000ACT },
+	{ "link-10-100", RTL8365MB_LEDCONF_SPD10010ACT },
+	{ "duplex",	RTL8365MB_LEDCONF_DUPCOL },
+	/* Pure speed indicators: solid on the matching link speed and
+	 * never blink, unlike the "link-*" variants above. Useful for a
+	 * "link up" LED that must stay steady while traffic flows.
+	 */
+	{ "spd-10",	RTL8365MB_LEDCONF_SPD10 },
+	{ "spd-100",	RTL8365MB_LEDCONF_SPD100 },
+	{ "spd-1000",	RTL8365MB_LEDCONF_SPD1000 },
+};
+
+static const char * const rtl8365mb_led_propnames[] = {
+	"realtek,led0-triggers",
+	"realtek,led1-triggers",
+	"realtek,led2-triggers",
+};
+
+/**
+ * rtl8365mb_led_parse_triggers() - parse one LED trigger list from DT
+ * @priv: switch private data
+ * @propname: name of the "realtek,ledX-triggers" property
+ * @conf: output, the LED indication mode to program
+ *
+ * Returns 1 if the property was present and parsed, 0 if absent, or a
+ * negative error code on failure.
+ */
+static int rtl8365mb_led_parse_triggers(struct realtek_priv *priv,
+					const char *propname, u32 *conf)
+{
+	struct device_node *np = priv->dev->of_node;
+	struct property *prop;
+	const char *s;
+	int i;
+	bool found = false;
+
+	if (!of_find_property(np, propname, NULL))
+		return 0;
+
+	of_property_for_each_string(np, propname, prop, s) {
+		for (i = 0; i < ARRAY_SIZE(rtl8365mb_led_trigger_map); i++) {
+			if (!strcmp(s, rtl8365mb_led_trigger_map[i].name)) {
+				*conf = rtl8365mb_led_trigger_map[i].conf;
+				found = true;
+				break;
+			}
+		}
+		if (i == ARRAY_SIZE(rtl8365mb_led_trigger_map))
+			dev_warn(priv->dev, "Unknown LED trigger '%s' in %s\n",
+				 s, propname);
+	}
+
+	return found ? 1 : 0;
+}
+
+/**
+ * rtl8365mb_led_disable_ports() - disable LED output on selected ports
+ * @priv: switch private data
+ *
+ * The "realtek,led-disable-ports" property lists ports whose LED pins
+ * should not drive anything, e.g. because the LEDs are not populated.
+ * The per-port LED output enable is the only LED setting that can be
+ * controlled individually; the indication mode itself is global.
+ */
+static int rtl8365mb_led_disable_ports(struct realtek_priv *priv)
+{
+	struct device_node *np = priv->dev->of_node;
+	u32 port;
+	u32 mask01 = 0;
+	u32 mask2 = 0;
+	u32 mask89 = 0;
+	int ret;
+
+	if (!of_find_property(np, "realtek,led-disable-ports", NULL))
+		return 0;
+
+	of_property_for_each_u32(np, "realtek,led-disable-ports", port) {
+		if (port >= RTL8365MB_MAX_NUM_PORTS) {
+			dev_err(priv->dev,
+				"Invalid realtek,led-disable-ports entry %u\n",
+				port);
+			return -EINVAL;
+		}
+
+		if (port < 8) {
+			/* LED0 in bits 7:0, LED1 in bits 15:8 of 0x1b24 */
+			mask01 |= BIT(port) | BIT(port + 8);
+			/* LED2 in bits 7:0 of 0x1b25 */
+			mask2 |= BIT(port);
+		} else {
+			/* Ports 8/9: two bits per LED in 0x1b33 */
+			u32 shift = (port - 8) * 2;
+
+			mask89 |= GENMASK(shift + 1, shift) |
+				  GENMASK(shift + 1 + 2, shift + 2) |
+				  GENMASK(shift + 1 + 4, shift + 4);
+		}
+	}
+
+	if (mask01) {
+		ret = regmap_update_bits(priv->map, RTL8365MB_LED_IO_EN01_REG,
+					 mask01, 0);
+		if (ret)
+			return ret;
+	}
+
+	if (mask2) {
+		ret = regmap_update_bits(priv->map, RTL8365MB_LED_IO_EN2_REG,
+					 mask2, 0);
+		if (ret)
+			return ret;
+	}
+
+	if (mask89) {
+		ret = regmap_update_bits(priv->map, RTL8365MB_LED_IO_EN89_REG,
+					 mask89, 0);
+		if (ret)
+			return ret;
+	}
+
+	dev_info(priv->dev, "LED output disabled on ports from DT\n");
+
+	return 0;
+}
+
+/**
+ * rtl8365mb_led_setup() - program the LED indication modes from DT
+ * @priv: switch private data
+ *
+ * The RTL8367C family has a single global LED configuration register that
+ * selects the indication mode of LED0, LED1 and LED2 for all ports. Each
+ * LED is described by an optional "realtek,ledX-triggers" string list in
+ * the switch node. LEDs without such a property are left untouched, so the
+ * reset default (or EEPROM autoload value) is preserved.
+ *
+ * Per-port LED output can additionally be disabled with the
+ * "realtek,led-disable-ports" property.
+ */
+static int rtl8365mb_led_setup(struct realtek_priv *priv)
+{
+	u32 conf[3];
+	u32 val = 0;
+	u32 mask = 0;
+	int ret;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(rtl8365mb_led_propnames); i++) {
+		ret = rtl8365mb_led_parse_triggers(priv,
+						   rtl8365mb_led_propnames[i],
+						   &conf[i]);
+		if (ret < 0)
+			return ret;
+		if (!ret)
+			continue;
+
+		/* LED0/1/2 occupy bits 3:0, 7:4 and 11:8 respectively */
+		mask |= RTL8365MB_LED0_CFG_MASK << (i * 4);
+		val |= (conf[i] & RTL8365MB_LED0_CFG_MASK) << (i * 4);
+	}
+
+	if (mask) {
+		/* Select the per-LED indication configuration page */
+		ret = regmap_update_bits(priv->map,
+					 RTL8365MB_LED_CONFIGURATION_REG,
+					 RTL8365MB_LED_CONFIG_SEL_MASK, 0);
+		if (ret)
+			return ret;
+
+		ret = regmap_update_bits(priv->map,
+					 RTL8365MB_LED_CONFIGURATION_REG,
+					 mask, val);
+		if (ret)
+			return ret;
+
+		dev_info(priv->dev,
+			 "LED configuration: mask 0x%04x value 0x%04x\n",
+			 mask, val);
+	}
+
+	return rtl8365mb_led_disable_ports(priv);
+}
+
 static int rtl8365mb_switch_init(struct realtek_priv *priv)
 {
 	struct rtl8365mb *mb = priv->chip_data;
@@ -3021,6 +3255,14 @@ static int rtl8365mb_setup(struct dsa_switch *ds)
 	ret = rtl8365mb_switch_init(priv);
 	if (ret) {
 		dev_err(priv->dev, "failed to initialize switch: %pe\n",
+			ERR_PTR(ret));
+		goto out_error;
+	}
+
+	/* Apply board-specific LED indication modes, if described in DT */
+	ret = rtl8365mb_led_setup(priv);
+	if (ret) {
+		dev_err(priv->dev, "failed to configure LEDs: %pe\n",
 			ERR_PTR(ret));
 		goto out_error;
 	}
