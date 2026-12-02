@@ -38,6 +38,15 @@
 		dvddl-supply = <&avddl_1v1>;
 		pllvddl-supply = <&avddl_1v1>;
 
+		/*
+		 * RJ45 LEDs: green is wired to LED0, yellow to LED1
+		 * (port 2 uses LED2 for yellow). Green is a steady
+		 * 1000M link indicator, yellow blinks on activity.
+		 */
+		realtek,led0-triggers = "spd-1000";
+		realtek,led1-triggers = "activity";
+		realtek,led2-triggers = "activity";
+
 		ethernet_phys: mdio {
 			#address-cells = <1>;
 			#size-cells = <0>;
