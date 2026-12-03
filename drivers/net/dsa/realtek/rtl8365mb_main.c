@@ -3055,6 +3055,8 @@ static int rtl8365mb_led_parse_triggers(struct realtek_priv *priv,
 static int rtl8365mb_led_disable_ports(struct realtek_priv *priv)
 {
 	struct device_node *np = priv->dev->of_node;
+	struct property *prop;
+	const __be32 *p;
 	u32 port;
 	u32 mask01 = 0;
 	u32 mask2 = 0;
@@ -3064,7 +3066,7 @@ static int rtl8365mb_led_disable_ports(struct realtek_priv *priv)
 	if (!of_find_property(np, "realtek,led-disable-ports", NULL))
 		return 0;
 
-	of_property_for_each_u32(np, "realtek,led-disable-ports", port) {
+	of_property_for_each_u32(np, "realtek,led-disable-ports", prop, p, port) {
 		if (port >= RTL8365MB_MAX_NUM_PORTS) {
 			dev_err(priv->dev,
 				"Invalid realtek,led-disable-ports entry %u\n",
