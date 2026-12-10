@@ -3191,7 +3191,8 @@ static struct aicbt_patch_table *aicbt_patch_table_alloc(const char *filename)
 	p += 16;
 
 	while (p - rawdata < size) {
-		printk("size = %d  p - rawdata = 0x%0lx \r\n", size, p - rawdata);
+		printk("size = %d  p - rawdata = 0x%0tx \r\n", size,
+			(ptrdiff_t)(p - rawdata));
 		new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
 		memset(new, 0, sizeof(struct aicbt_patch_table));
 		if (head == NULL) {
