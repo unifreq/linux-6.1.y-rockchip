@@ -1170,6 +1170,7 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += \
 	rv1106g-smart-door-lock-rmsl-v12.dtb \
 	rv1106g-uvc-demo-v10.dtb \
 	rv1106g-uvc-demo-v10-spi-nor.dtb \
+	rv1106-xiaoyu-50ipc.dtb \
 	rv1108-elgin-r1.dtb \
 	rv1108-evb.dtb \
 	rv1126-evb-ddr3-v10.dtb \
